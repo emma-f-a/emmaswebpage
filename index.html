@@ -23,20 +23,35 @@
     const roadWidth = 200;
     const roadLeft = (canvas.width - roadWidth) / 2;
     const roadRight = roadLeft + roadWidth;
-
+    
     let player = { x: canvas.width/2 - 20, y: canvas.height-80, w: 40, h: 70, color: 'blue', speed: 7 };
     let enemies = [];
+    let explosions = [];
     let frame = 0;
     let distance = 0;
     let gameOver = false;
-
+    let enemySpawnInterval = 60;
+    
+    function enemySpeed() {
+        return 4 + Math.min(distance / 80, 10) + Math.random() * 2;
+    }
+    
     function drawCar(car) {
         ctx.fillStyle = car.color;
         ctx.fillRect(car.x, car.y, car.w, car.h);
         ctx.fillStyle = '#ACF';
         ctx.fillRect(car.x+8, car.y+10, car.w-16, 16); // window
     }
-
+    
+    function drawExplosion(explosion) {
+        ctx.beginPath();
+        ctx.arc(explosion.x + explosion.w/2, explosion.y + explosion.h/2, explosion.radius, 0, 2 * Math.PI);
+        ctx.fillStyle = 'orange';
+        ctx.globalAlpha = 1 - explosion.progress/15;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+    
     function drawRoad() {
         ctx.fillStyle = '#444';
         ctx.fillRect(roadLeft, 0, roadWidth, canvas.height);
@@ -49,28 +64,29 @@
         ctx.stroke();
         ctx.setLineDash([]);
     }
-
+    
     function drawEnemies() {
-        for (let car of enemies) {
-            drawCar(car);
-        }
+        for (let car of enemies) { drawCar(car); }
     }
-
+    
     function moveEnemies() {
-        for (let car of enemies) {
-            car.y += car.speed;
-        }
+        for (let car of enemies) { car.y += car.speed; }
         enemies = enemies.filter(car => car.y < canvas.height + car.h);
     }
-
+    
+    function moveExplosions() {
+        for (let exp of explosions) { exp.progress++; exp.radius += 2; }
+        explosions = explosions.filter(exp => exp.progress < 15);
+    }
+    
     function spawnEnemy() {
         let lane = Math.random() < 0.5 ? roadLeft + 20 : roadRight - 60;
         enemies.push({
             x: lane, y: -70, w: 40, h: 70,
-            color: 'red', speed: 4 + Math.random()*2
+            color: 'red', speed: enemySpeed()
         });
     }
-
+    
     function checkCollision() {
         for (let car of enemies) {
             if (
@@ -83,24 +99,29 @@
             }
         }
     }
-
+    
     function drawInfo() {
         ctx.fillStyle = "#fff";
         ctx.font = "20px Arial";
         ctx.fillText("Distance: " + distance + " m", 15, 30);
     }
-
+    
     function gameLoop() {
         ctx.clearRect(0,0,canvas.width,canvas.height);
         drawRoad();
         drawCar(player);
         drawEnemies();
+        for (let exp of explosions) drawExplosion(exp);
         drawInfo();
-
+    
         if (!gameOver) {
             moveEnemies();
+            moveExplosions();
             checkCollision();
-            if (frame % 60 === 0) { spawnEnemy(); }
+            if (distance && distance % 200 === 0 && enemySpawnInterval > 18) {
+                enemySpawnInterval = Math.max(18, enemySpawnInterval - 5);
+            }
+            if (frame % enemySpawnInterval === 0) { spawnEnemy(); }
             if (frame % 3 === 0) { distance += 1; }
             frame++;
             requestAnimationFrame(gameLoop);
@@ -113,7 +134,7 @@
             ctx.fillText("Distance: "+distance+" m", canvas.width/2, canvas.height/2 + 50);
         }
     }
-
+    
     document.addEventListener('keydown', function(e){
         if (gameOver) return;
         if (e.key === "ArrowLeft" && player.x > roadLeft + 5) {
@@ -122,8 +143,30 @@
         if (e.key === "ArrowRight" && player.x + player.w < roadRight - 5) {
             player.x += player.speed;
         }
+        if (e.code === "Space") {
+            // Explode enemy cars in your lane and in front of your car
+            let removed = [];
+            for (let i = 0; i < enemies.length; i++) {
+                // Lane overlap and above player's car vertically
+                let overlap = !(player.x + player.w < enemies[i].x || player.x > enemies[i].x + enemies[i].w);
+                let ahead = enemies[i].y + enemies[i].h < player.y && enemies[i].y + enemies[i].h > player.y - 160;
+                if (overlap && ahead) {
+                    explosions.push({
+                        x: enemies[i].x,
+                        y: enemies[i].y,
+                        w: enemies[i].w,
+                        h: enemies[i].h,
+                        radius: 10,
+                        progress: 0
+                    });
+                    removed.push(i);
+                }
+            }
+            // Remove enemies (do this backward so indexes are accurate)
+            for (let j=removed.length-1;j>=0;j--) enemies.splice(removed[j],1);
+        }
     });
-
+    
     gameLoop();
     </script>
     <!-- Race Car Game End -->
